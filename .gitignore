@@ -1,0 +1,17 @@
+# Composer
+/vendor/
+/node_modules/
+# IDE
+.idea/
+.vscode/
+
+# macOS
+.DS_Store
+
+# Environment
+.env
+.env.*
+
+.phpunit.cache/
+.phpunit.result.cache
+.lycheecache

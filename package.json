@@ -1,0 +1,30 @@
+{
+  "name": "php-project-9",
+  "version": "1.0.0",
+  "description": "[![hexlet-check](https://github.com/BelyiArtem/php-project-9/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/BelyiArtem/php-project-9/actions)",
+  "main": "index.js",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "build": "mkdir -p public/assets && npx @tailwindcss/cli -i ./resources/css/app.css -o ./public/assets/application.css --minify",
+    "dev": "mkdir -p public/assets && npx @tailwindcss/cli -i ./resources/css/app.css -o ./public/assets/application.css --watch"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BelyiArtem/php-project-9.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/BelyiArtem/php-project-9/issues"
+  },
+  "homepage": "https://github.com/BelyiArtem/php-project-9#readme",
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}
