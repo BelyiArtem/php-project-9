@@ -1,0 +1,49 @@
+<?php require __DIR__ . '/../layouts/header.phtml'; ?>
+<main class="grow w-full px-16">
+<?php require __DIR__ . '/../layouts/flash.phtml'; ?>
+<h1 class="text-5xl py-4">Сайты</h1>
+<div class="overflow-x-auto">
+    <table class="min-w-full border-collapse border border-gray-300 text-left text-lg" data-test="urls">
+        <thead>
+            <tr class="border-b border-gray-300">
+                <th scope="col" class="border border-gray-300 px-2 py-1 font-bold text-gray-900">ID</th>
+                <th scope="col" class="border border-gray-300 px-2 py-1 font-bold text-gray-900">Имя</th>
+                <th scope="col" class="border border-gray-300 px-2 py-1 font-bold text-gray-900">Последняя проверка</th>
+                <th scope="col" class="border border-gray-300 px-2 py-1 font-bold text-gray-900">Код ответа</th>
+            </tr>
+        </thead>
+
+        <tbody class="text-gray-800">
+        <?php if (!empty($urls)): ?>
+            <?php foreach ($urls as $url): ?>
+                <tr>
+                    <td class="border border-gray-300 px-2 py-1">
+                        <?= htmlspecialchars((string) $url->id) ?>
+                    </td>
+
+                    <td class="border border-gray-300 px-2 py-1">
+                        <a class="text-blue-600 underline hover:text-blue-800 transition-colors"
+                        href="/urls/<?= htmlspecialchars($url->id) ?>" ><?= htmlspecialchars($url->name) ?></a>
+                    </td>
+
+                    <td class="border border-gray-300 px-2 py-1">
+                        <?= htmlspecialchars($url->last_check ?? 'Нет данных') ?>
+                    </td>
+
+                    <td class="border border-gray-300 px-2 py-1">
+                        <?= htmlspecialchars((string) ($url->status_code ?? '—')) ?>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+        <?php else: ?>
+            <tr>
+                <td class="border border-gray-300 px-4 py-3">
+                    Пока нет добавленных URL
+                </td>
+            </tr>
+        <?php endif; ?>
+        </tbody>
+    </table>
+</div>
+</main>
+<?php require __DIR__ . '/../layouts/footer.phtml'; ?>

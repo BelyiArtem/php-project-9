@@ -5,6 +5,7 @@
 .idea/
 .vscode/
 
+public/assets/css/main.css
 # macOS
 .DS_Store
 

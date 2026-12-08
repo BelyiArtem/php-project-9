@@ -9,7 +9,8 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "build": "mkdir -p public/assets && npx @tailwindcss/cli -i ./resources/css/app.css -o ./public/assets/application.css --minify",
-    "dev": "mkdir -p public/assets && npx @tailwindcss/cli -i ./resources/css/app.css -o ./public/assets/application.css --watch"
+    "dev": "mkdir -p public/assets && npx @tailwindcss/cli -i ./resources/css/app.css -o ./public/assets/application.css --watch",
+    "build:css": "tailwindcss --input assets/css/source.css --output public/assets/css/main.css --minify"
   },
   "repository": {
     "type": "git",
@@ -25,6 +26,10 @@
   "homepage": "https://github.com/BelyiArtem/php-project-9#readme",
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.5",
+    "@tailwindcss/forms": "^0.5.11",
     "tailwindcss": "^4.3.5"
+  },
+  "allowScripts": {
+    "@parcel/watcher": false
   }
 }
