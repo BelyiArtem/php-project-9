@@ -1,6 +1,6 @@
 <?php
 
-require __DIR__ . '/../vendor/autoload.php';
+require_once __DIR__ . '/../vendor/autoload.php';
 
 use DI\Container;
 use Slim\Factory\AppFactory;
@@ -9,6 +9,8 @@ use Slim\Views\PhpRenderer;
 use App\UrlRepository;
 use Valitron\Validator;
 use App\Url;
+use App\UrlCheckRepository;
+use App\UrlCheck;
 
 $dotenv = Dotenv\Dotenv::createImmutable(dirname(__DIR__));
 $dotenv->load();
@@ -54,6 +56,7 @@ $app->addErrorMiddleware(true, true, true);
 $router = $app->getRouteCollector()->getRouteParser();
 /** @var \App\UrlRepository */
 $repo = $container->get(UrlRepository::class);
+$repoChecks = $container->get(UrlCheckRepository::class);
 
 $app->get('/', function ($request, $response) {
     $flash = $this->get('flash')->getMessages();
@@ -74,12 +77,21 @@ $app->get('/urls', function ($request, $response) use ($repo) {
     return $this->get('renderer')->render($response, 'urls/index.phtml', $params);
 })->setName('analyser.urls.index');
 
-$app->get('/urls/{id}', function ($request, $response, array $args) use ($repo) {
+$app->get('/urls/{id}', function ($request, $response, array $args) use ($router, $repo, $repoChecks) {
     $flash = $this->get('flash')->getMessages();
-    $url = $repo->find($args['id']);
+    $id = (int) $args['id'];
+    $url = $repo->find($id);
+
+    if ($url === null) {
+        $this->get('flash')->addMessage('false', 'Произошла ошибка при проверке, страница не существует');
+        return $response->withHeader('Location', $router->urlFor('analyser.index'))->withStatus(404);
+    }
+
+    $checks = $repoChecks->findByUrlId($id);
 
     $params = [
         'url' => $url,
+        'checks' => $checks,
         'flash' => $flash,
         'errors' => [],
     ];
@@ -123,7 +135,25 @@ $app->post('/urls', function ($request, $response) use ($repo, $router) {
         $this->get('flash')->addMessage('error', $error);
     }
 
-    return $response->withHeader('Location', $router->urlFor('analyser.index'))->withStatus(302);
+    return $response->withHeader('Location', $router->urlFor('analyser.index'))->withStatus(422);
+});
+
+$app->post('/urls/{id}/checks', function ($request, $response, array $args) use ($repo, $repoChecks, $router) {
+    $id = (int) $args['id'];
+    $url = $repo->find($id);
+
+    if ($url === null) {
+        $this->get('flash')->addMessage('false', 'Произошла ошибка при проверке, страница не существует');
+        return $response->withHeader('Location', $router->urlFor('analyser.index'))->withStatus(404);
+    }
+
+    $checkData = UrlCheck::fromArray(['url_id' => $id, 'status_code' => 200, 'title' => 'test']);
+    $repoChecks->save($checkData);
+    $this->get('flash')->addMessage('success', 'Страница успешно проверена');
+
+    return $response
+        ->withHeader('Location', $router->urlFor('analyser.urls.show', ['id' => $id]))
+        ->withStatus(302);
 });
 
 $app->run();

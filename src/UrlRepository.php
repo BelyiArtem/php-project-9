@@ -20,7 +20,11 @@ readonly class UrlRepository
     public function getEntities(): array
     {
         $urls = [];
-        $sql = "SELECT * FROM urls ORDER BY created_at DESC";
+        $sql = "SELECT urls.id, urls.name, urls.created_at, url_checks.created_at AS last_check FROM urls
+                LEFT JOIN (SELECT url_id, MAX(id) AS last_check_id FROM url_checks GROUP BY url_id)
+                AS last_checks ON urls.id = last_checks.url_id
+                LEFT JOIN url_checks ON url_checks.id = last_checks.last_check_id ORDER BY urls.created_at DESC";
+
         $stmt = $this->conn->query($sql);
 
         while ($row = $stmt->fetch()) {
