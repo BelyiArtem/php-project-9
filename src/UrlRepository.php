@@ -17,7 +17,7 @@ readonly class UrlRepository
     /**
      * @return Url[]
      */
-    public function getEntities(): array
+    public function findAll(): array
     {
         $urls = [];
         $sql = "SELECT urls.id, urls.name, urls.created_at, url_checks.created_at AS last_check FROM urls

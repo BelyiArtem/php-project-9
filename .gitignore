@@ -16,3 +16,4 @@ public/assets/css/main.css
 .phpunit.cache/
 .phpunit.result.cache
 .lycheecache
+.phpcs-cache

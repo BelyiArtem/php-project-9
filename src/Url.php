@@ -2,8 +2,6 @@
 
 namespace App;
 
-use Carbon\Carbon;
-
 class Url
 {
     public function __construct(
@@ -22,15 +20,5 @@ class Url
             createdAt: $postData['created_at'] ?? null,
             lastCheck: $postData['last_check'] ?? null,
         );
-    }
-
-    public function getFormattedCreatedAt(): string
-    {
-        return Carbon::parse($this->createdAt)->translatedFormat('Y-m-d h:i:s');
-    }
-
-    public function getFormattedLastCheck(): string
-    {
-        return Carbon::parse($this->lastCheck)->translatedFormat('Y-m-d h:i:s');
     }
 }

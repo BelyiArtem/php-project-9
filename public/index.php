@@ -2,157 +2,183 @@
 
 require_once __DIR__ . '/../vendor/autoload.php';
 
+use App\Url;
+use App\UrlCheckRepository;
+use App\UrlCheck;
+use App\UrlChecker;
+use App\HtmlParser;
+use App\UrlRepository;
 use DI\Container;
 use Slim\Factory\AppFactory;
 use Slim\Flash\Messages;
 use Slim\Views\PhpRenderer;
-use App\UrlRepository;
 use Valitron\Validator;
-use App\Url;
-use App\UrlCheckRepository;
-use App\UrlCheck;
 
 $dotenv = Dotenv\Dotenv::createImmutable(dirname(__DIR__));
 $dotenv->load();
 
 session_start();
 
-$container = new Container();
-$container->set('renderer', function () {
-    return new PhpRenderer(__DIR__ . '/../templates');
-});
+$container = new Container([
+    PDO::class => function () {
+        $databaseUrl = $_ENV['DATABASE_URL'] ?? null;
 
-$databaseUrl = parse_url($_ENV['DATABASE_URL']);
-$username = $databaseUrl['user'];
-$password = $databaseUrl['pass'];
-$host = $databaseUrl['host'];
-$port = $databaseUrl['port'];
-$dbName = ltrim($databaseUrl['path'], '/');
+        if (!$databaseUrl) {
+            throw new RuntimeException('DATABASE_URL is not configured');
+        }
 
-$container->set(\PDO::class, function () use ($host, $port, $dbName, $username, $password) {
-    $dsn = "pgsql:host=$host;port=$port;dbname=$dbName";
+        $databaseUrl = parse_url($databaseUrl);
 
-    $conn = new \PDO($dsn, $username, $password);
+        if ($databaseUrl === false) {
+            throw new RuntimeException('Invalid DATABASE_URL');
+        }
 
-    $conn->setAttribute(
-        \PDO::ATTR_DEFAULT_FETCH_MODE,
-        \PDO::FETCH_ASSOC
-    );
+        $username = $databaseUrl['user'];
+        $password = $databaseUrl['pass'];
+        $host = $databaseUrl['host'];
+        $port = $databaseUrl['port'] ?? 5432;
+        $databaseName = ltrim($databaseUrl['path'], '/');
 
-    return $conn;
-});
+        $dsn = "pgsql:host=$host;port=$port;dbname=$databaseName";
+        $connection = new PDO($dsn, $username, $password);
 
-//$initFilePath = implode('/', [dirname(__DIR__), 'init.sql']);
-//$initSql = file_get_contents($initFilePath);
-//$container->get(\PDO::class)->exec($initSql);
+        $connection->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $connection->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
+        $connection->exec("SET statement_timeout = '5s'");
 
-$container->set('flash', function () {
-    return new Messages();
-});
+        return $connection;
+    },
+    PhpRenderer::class => function () {
+        $renderer = new PhpRenderer(__DIR__ . '/../templates');
+        $renderer->setLayout('layouts/main.phtml');
+        return $renderer;
+    },
+    'flash' => function () {
+        return new Messages();
+    }
+]);
 
 $app = AppFactory::createFromContainer($container);
-$app->addErrorMiddleware(true, true, true);
+$app->addErrorMiddleware(false, true, true);
 
 $router = $app->getRouteCollector()->getRouteParser();
-/** @var \App\UrlRepository */
-$repo = $container->get(UrlRepository::class);
-$repoChecks = $container->get(UrlCheckRepository::class);
+$urlRepository = $container->get(UrlRepository::class);
+$urlCheckRepository = $container->get(UrlCheckRepository::class);
 
 $app->get('/', function ($request, $response) {
     $flash = $this->get('flash')->getMessages();
-    $params = [
+    $templateData = [
+        'page' => 'Анализатор страниц',
         'flash' => $flash,
     ];
 
-    return $this->get('renderer')->render($response, 'index.phtml', $params);
+    return $this->get(PhpRenderer::class)->render($response, 'index.phtml', $templateData);
 })->setName('analyser.index');
 
-$app->get('/urls', function ($request, $response) use ($repo) {
+$app->get('/urls', function ($request, $response) use ($urlRepository) {
     $flash = $this->get('flash')->getMessages();
-    $params = [
+    $templateData = [
         'flash' => $flash,
-        'urls' => $repo->getEntities()
+        'page' => 'Сайты',
+        'urls' => $urlRepository->findAll()
     ];
 
-    return $this->get('renderer')->render($response, 'urls/index.phtml', $params);
+    return $this->get(PhpRenderer::class)->render($response, 'urls/index.phtml', $templateData);
 })->setName('analyser.urls.index');
 
-$app->get('/urls/{id}', function ($request, $response, array $args) use ($router, $repo, $repoChecks) {
-    $flash = $this->get('flash')->getMessages();
-    $id = (int) $args['id'];
-    $url = $repo->find($id);
+$app->get('/urls/{id:[0-9]+}', function ($request, $response, array $args) use ($router, $urlRepository, $urlCheckRepository) {
+    $urlId = (int) $args['id'];
+    $url = $urlRepository->find($urlId);
 
     if ($url === null) {
-        $this->get('flash')->addMessage('false', 'Произошла ошибка при проверке, страница не существует');
-        return $response->withHeader('Location', $router->urlFor('analyser.index'))->withStatus(404);
+        $this->get('flash')->addMessage('error', 'Произошла ошибка при проверке, страница не существует');
+        return $response->withHeader('Location', $router->urlFor('analyser.index'))->withStatus(302);
     }
 
-    $checks = $repoChecks->findByUrlId($id);
+    $urlChecks = $urlCheckRepository->findByUrlId($urlId);
 
-    $params = [
+    $templateData = [
         'url' => $url,
-        'checks' => $checks,
-        'flash' => $flash,
-        'errors' => [],
+        'urlChecks' => $urlChecks,
+        'flash' => $this->get('flash')->getMessages()
     ];
-    return $this->get('renderer')->render($response, 'urls/show.phtml', $params);
+    return $this->get(PhpRenderer::class)->render($response, 'urls/show.phtml', $templateData);
 })->setName('analyser.urls.show');
 
-$app->post('/urls', function ($request, $response) use ($repo, $router) {
-    $postData = $request->getParsedBodyParam('url');
-    if (!is_string($postData)) {
-        $postData = '';
+$app->post('/urls', function ($request, $response) use ($urlRepository, $router) {
+    $submittedUrl = $request->getParsedBodyParam('url');
+    if (!is_string($submittedUrl)) {
+        $submittedUrl = '';
     }
 
-    $validator = new Validator(['url' => $postData]);
+    $validator = new Validator(['url' => $submittedUrl]);
 
     $validator->rule('required', 'url')->message('URL не должен быть пустым');
     $validator->rule('url', 'url')->message('Некорректный URL');
     $validator->rule('lengthMax', 'url', 255)->message('URL превышает 255 символов');
-    $validator->validate();
+    $isValid = $validator->validate();
 
-    $urlExists = $repo->isUrlExists($postData);
-
-    if ($urlExists) {
+    if ($isValid && $urlRepository->isUrlExists($submittedUrl)) {
         $validator->error('url', 'Страница уже существует');
     }
 
     if (empty($validator->errors())) {
-        $url = Url::fromArray(['name' => $postData]);
-        $id = $repo->save($url);
+        $url = Url::fromArray(['name' => $submittedUrl]);
+        $urlId = $urlRepository->save($url);
 
         $this->get('flash')->addMessage('success', 'Страница успешно добавлена');
 
         return $response
-        ->withHeader('Location', $router->urlFor('analyser.urls.show', ['id' => $id]))
-        ->withStatus(302);
+        ->withHeader('Location', $router->urlFor('analyser.urls.show', ['id' => $urlId]))
+        ->withStatus(303);
     }
 
-    $errors = $validator->errors();
-    $urlErrors = $errors['url'] ?? [];
+    $validationErrors = $validator->errors();
+    $urlValidationErrors = $validationErrors['url'] ?? [];
 
-    foreach ($urlErrors as $error) {
-        $this->get('flash')->addMessage('error', $error);
+    foreach ($urlValidationErrors as $validationError) {
+        $this->get('flash')->addMessage('error', $validationError);
     }
 
-    return $response->withHeader('Location', $router->urlFor('analyser.index'))->withStatus(422);
+    return $response->withHeader('Location', $router->urlFor('analyser.index'))->withStatus(303);
 });
 
-$app->post('/urls/{id}/checks', function ($request, $response, array $args) use ($repo, $repoChecks, $router) {
-    $id = (int) $args['id'];
-    $url = $repo->find($id);
+$app->post('/urls/{id:[0-9]+}/checks', function ($request, $response, array $args) use ($urlRepository, $urlCheckRepository, $router) {
+    $urlId = (int) $args['id'];
+    $url = $urlRepository->find($urlId);
 
     if ($url === null) {
-        $this->get('flash')->addMessage('false', 'Произошла ошибка при проверке, страница не существует');
-        return $response->withHeader('Location', $router->urlFor('analyser.index'))->withStatus(404);
+        $this->get('flash')->addMessage('error', 'Произошла ошибка при проверке, страница не существует');
+        return $response->withHeader('Location', $router->urlFor('analyser.index'))->withStatus(302);
     }
 
-    $checkData = UrlCheck::fromArray(['url_id' => $id, 'status_code' => 200, 'title' => 'test']);
-    $repoChecks->save($checkData);
+    $urlChecker = new UrlChecker($url->name);
+    $httpResponse = $urlChecker->check();
+    if ($httpResponse === null) {
+        $this->get('flash')->addMessage('error', 'Произошла ошибка при проверке, не удалось подключиться');
+        return $response->withHeader('Location', $router->urlFor('analyser.urls.show', ['id' => $urlId]))
+            ->withStatus(303);
+    }
+
+    $statusCode = $httpResponse->getStatusCode();
+    $htmlContent = (string) $httpResponse->getBody();
+    $parsedHtml = new HtmlParser($htmlContent)->parse();
+
+    $checkData = UrlCheck::fromArray(
+        [
+            'url_id' => $urlId,
+            'status_code' => $statusCode,
+            'title' => $parsedHtml['title'],
+            'h1' => $parsedHtml['h1'],
+            'description' => $parsedHtml['description']
+        ]
+    );
+
+    $urlCheckRepository->save($checkData);
     $this->get('flash')->addMessage('success', 'Страница успешно проверена');
 
     return $response
-        ->withHeader('Location', $router->urlFor('analyser.urls.show', ['id' => $id]))
+        ->withHeader('Location', $router->urlFor('analyser.urls.show', ['id' => $urlId]))
         ->withStatus(302);
 });
 
